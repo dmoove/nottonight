@@ -59,6 +59,16 @@ func (g Grant) Policy() policy.Validated { return g.policy }
 // it does not fit into the source session, nothing is issued (FR-08).
 func (g Grant) Lifetime() time.Duration { return g.lifetime }
 
+// RequestID returns the ID that the human saw, for the audit log. It is empty for
+// an approval that nobody gave. Reading it does not consume the approval, and it
+// proves nothing: only Redeem decides whether something may be issued.
+func (a Approval) RequestID() string {
+	if a.state == nil {
+		return ""
+	}
+	return a.state.requestID
+}
+
 // newApproval records a yes. The request must have passed its check.
 func newApproval(requestID string, request Request, approvedAt time.Time) Approval {
 	return Approval{state: &approvalState{

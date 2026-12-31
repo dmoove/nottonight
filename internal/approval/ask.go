@@ -12,48 +12,6 @@ import (
 // answerTimeout is how long a question stays open. No answer means no (FR-07).
 const answerTimeout = 2 * time.Minute
 
-// Cause says why a request was denied. It is for the audit log and must not be
-// sent to the agent.
-type Cause string
-
-// The causes of a denial.
-const (
-	// CauseAnswer means that the human entered something else than the expected
-	// answer.
-	CauseAnswer Cause = "answer"
-	// CauseTimeout means that nobody answered in time.
-	CauseTimeout Cause = "timeout"
-	// CauseTerminal means that the request could not be shown or the answer could
-	// not be read.
-	CauseTerminal Cause = "terminal"
-	// CauseCancelled means that the client gave up.
-	CauseCancelled Cause = "cancelled"
-	// CauseBusy means that another question was open.
-	CauseBusy Cause = "busy"
-	// CauseUnfinishedInput means that the input for an earlier question is not
-	// finished, so a "y" could belong to that one.
-	CauseUnfinishedInput Cause = "unfinished-input"
-	// CauseInternal means that the broker could not prepare the question.
-	CauseInternal Cause = "internal"
-	// CauseBlockedOutput means that the terminal has not accepted the output for
-	// an earlier question yet.
-	CauseBlockedOutput Cause = "blocked-output"
-	// CauseCodesExhausted means that every code was used in this run.
-	CauseCodesExhausted Cause = "codes-exhausted"
-)
-
-// Denied is the error for every request that was not approved. Its text is
-// always the same (FR-07), so it does not tell the agent the cause. The time
-// until the denial still gives a hint: a busy approver denies at once, a missing
-// answer takes until the timeout. That is accepted, see the design.
-type Denied struct {
-	// Cause is for the audit log only.
-	Cause Cause
-}
-
-// Error implements error. It does not contain the cause.
-func (d *Denied) Error() string { return "Not tonight." }
-
 // answer is the result of reading one line.
 type answer struct {
 	text string
@@ -125,26 +83,43 @@ func (a *Approver) Ask(ctx context.Context, request Request) (Approval, error) {
 	return approval, nil
 }
 
-// askHuman shows the request, waits for the yes and confirms it. It denies if
-// any of these steps fails or takes too long. The confirmation counts too: while
-// output is blocked nothing is approved, because the human does not see what
-// happens.
+// askHuman gives the request its ID, prepares the question and asks it. It denies
+// if either step fails. Only a denial after the output has started names the ID.
 func (a *Approver) askHuman(question context.Context, request Request) (Approval, error) {
-	askedAt := time.Now()
 	requestID := rand.Text()
-	expected, err := a.show(question, requestID, request)
+	text, expected, err := a.prepare(requestID, request)
 	if err != nil {
 		return Approval{}, err
 	}
-	approvedAt, err := a.awaitAnswer(question, expected, askedAt)
+	approvedAt, err := a.askPrepared(question, text, expected)
 	if err != nil {
-		return Approval{}, err
-	}
-	a.startWrite("Approved.\n")
-	if err := a.awaitWrite(question); err != nil {
+		var denied *Denied
+		if errors.As(err, &denied) {
+			denied.RequestID = requestID
+		}
 		return Approval{}, err
 	}
 	return newApproval(requestID, request, approvedAt), nil
+}
+
+// askPrepared shows the question, waits for the yes and confirms it. It returns
+// the time of the yes. It denies if any of these steps fails or takes too long.
+// The confirmation counts too: while output is blocked nothing is approved,
+// because the human does not see what happens.
+func (a *Approver) askPrepared(question context.Context, text, expected string) (time.Time, error) {
+	askedAt := time.Now()
+	if err := a.show(question, text); err != nil {
+		return time.Time{}, err
+	}
+	approvedAt, err := a.awaitAnswer(question, expected, askedAt)
+	if err != nil {
+		return time.Time{}, err
+	}
+	a.startWrite("Approved.\n")
+	if err := a.awaitWrite(question); err != nil {
+		return time.Time{}, err
+	}
+	return approvedAt, nil
 }
 
 // settleEarlierInput throws away a line that belongs to an earlier question. It
@@ -169,34 +144,39 @@ func (a *Approver) settleEarlierInput() error {
 	return nil
 }
 
-// show writes the request and returns the answer that approves it. It denies if
-// the text did not reach the terminal completely, because then the human did
-// not see everything, and if no code is left.
+// prepare returns the text to show and the answer that approves it. It denies if
+// no code is left or the text cannot be generated. It writes nothing.
+func (a *Approver) prepare(requestID string, request Request) (text, expected string, err error) {
+	expected, err = a.expectedAnswer()
+	if errors.Is(err, errCodesExhausted) {
+		return "", "", &Denied{Cause: CauseCodesExhausted}
+	}
+	if err != nil {
+		return "", "", &Denied{Cause: CauseInternal}
+	}
+	lastLine := fmt.Sprintf("Type %s to approve. Anything else denies: ", expected)
+	text, err = render(requestID, request, lastLine)
+	if err != nil {
+		return "", "", &Denied{Cause: CauseInternal}
+	}
+	return text, expected, nil
+}
+
+// show writes the question. It denies if the text did not reach the terminal
+// completely, because then the human did not see everything.
 //
 // Input is discarded after the request is written: whatever was typed before
 // cannot be an answer to it. With "y" an error there denies. With a code it does
 // not matter, because nobody can type a code before it is shown.
-func (a *Approver) show(question context.Context, requestID string, request Request) (string, error) {
-	expected, err := a.expectedAnswer()
-	if errors.Is(err, errCodesExhausted) {
-		return "", &Denied{Cause: CauseCodesExhausted}
-	}
-	if err != nil {
-		return "", &Denied{Cause: CauseInternal}
-	}
-	lastLine := fmt.Sprintf("Type %s to approve. Anything else denies: ", expected)
-	text, err := render(requestID, request, lastLine)
-	if err != nil {
-		return "", &Denied{Cause: CauseInternal}
-	}
+func (a *Approver) show(question context.Context, text string) error {
 	a.startWrite(text)
 	if err := a.awaitWrite(question); err != nil {
-		return "", err
+		return err
 	}
 	if err := a.terminal.DiscardInput(); err != nil && a.confirmation != ConfirmWithCode {
-		return "", &Denied{Cause: CauseTerminal}
+		return &Denied{Cause: CauseTerminal}
 	}
-	return expected, nil
+	return nil
 }
 
 // awaitAnswer returns the time of the yes. It denies on any other answer, on a
