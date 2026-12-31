@@ -53,6 +53,7 @@ The files lie in `~/.local/state/nottonight/audit` on Linux, or below `$XDG_STAT
 
 - Read file by file, for example `jq . <file>`. If files are joined, a half line runs into the first line of the next file.
 - A half last line means that the broker was stopped while writing. Nothing was handed out for it. If it is an `issued` record, the credentials exist until they expire, but nobody received them.
+- An `issued` record does not prove that the credentials were handed out. If the disk did not confirm the line, the broker dropped them, but the line can still be complete. It is then the last one of the file. The client can also have disconnected before the answer.
 - `issuing` without a later `issued`, `refused` or `failed` record of the same `exchange_id` means that the outcome is unknown.
 - `log-full` as the last record means that the limit of the run was reached. Look at the `rejected` records before it: normal use does not get there.
 - On Windows the permissions are not checked. Keep the default location, which lies in your profile.

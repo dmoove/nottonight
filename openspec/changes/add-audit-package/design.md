@@ -177,6 +177,6 @@ CI runs the tests on Linux, macOS and Windows, because default location, permiss
 - [WSL2 stores its disk in a file on Windows; whether Windows confirms honestly is out of reach] → affects only a hard stop of the whole computer.
 - [The operator names the wrong mounted directory] → the check passes although it should not. The default location is outside of a normal workspace; `docs/architecture.md` shows how to list the mounts with `sbx inspect`.
 - [Whoever mounts the whole home directory gives the sandbox the log, but also `~/.aws`] → the check finds it, if it is named.
-- [During a flood, records wait for each other and an issuance can take longer] → it is refused at worst.
+- [During a flood, records wait for each other: rejections because of `busy`, an unknown path or a wrong method are recorded outside of the slots of `server`, so their number is not limited. With 5,000 waiting records and 4.5 ms each, one more would wait about 22 seconds (calculated), and an issuance needs two] → an approval can expire, and nothing is handed out. Only the own sandbox is affected, but connections pile up on the host. To be solved in `server` by a limit for connections, in a change of its own. Leaving out these records would create a gap.
 - [Files pile up] → small in normal use. The documentation names the location; deleting is up to the operator.
 - [Goal, reason and command can contain customer data] → readable for the owner only, never uploaded.

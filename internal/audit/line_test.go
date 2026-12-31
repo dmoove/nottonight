@@ -213,6 +213,12 @@ func TestFaultyEventIsNotEncoded(t *testing.T) {
 		"umlaut":            func(e *server.Event) { e.Policy = `{"a":"ü"}` },
 		"spaces":            func(e *server.Event) { e.Policy = `{ "a": 1 }` },
 		"other notation":    func(e *server.Event) { e.Policy = `{"a":"\u0041\/"}` },
+		"spaces, copied to the goal": func(e *server.Event) {
+			e.Policy, e.Goal = `{ }`, `{ }`
+		},
+		"spaces, field forged in the goal": func(e *server.Event) {
+			e.Policy, e.Goal = `{ }`, `"policy":{ }`
+		},
 		"leaves the object": func(e *server.Event) { e.Policy = `{},"kind":"x"` },
 	} {
 		event := fullEvent()

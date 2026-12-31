@@ -75,7 +75,11 @@ func encodeLine(now time.Time, event server.Event) ([]byte, error) {
 	// The encoder rewrites a document with spaces or another notation. The log
 	// must show the bytes that went to STS, so this is an error. Documents of
 	// package policy are never rewritten.
-	if !bytes.Contains(line, []byte(event.Policy)) {
+	//
+	// The name of the field belongs to the search, otherwise a copy of the document
+	// in the goal would be enough. No text can imitate the name, because its quotes
+	// are escaped.
+	if event.Policy != "" && !bytes.Contains(line, []byte(`"policy":`+event.Policy)) {
 		return nil, errors.New("the policy cannot be recorded unchanged")
 	}
 	return line, nil
