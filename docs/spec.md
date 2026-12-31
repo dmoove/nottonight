@@ -147,7 +147,7 @@ Rejection of a missing goal or reason, unsupported conditions, wildcards, blocke
 | # | Topic | Next step |
 |---|---|---|
 | 1 | Does a useful read-only baseline fit into 2,048 characters? | **Yes:** 1,938 characters for 35 services, accepted by STS at 60% token utilization ([spike](../spikes/baseline-policy/README.md)) |
-| 2 | Does `sbx` run in WSL2 (Ubuntu 24.04+, `/dev/kvm`)? | test |
+| 2 | Does `sbx` run in WSL2 (Ubuntu 24.04+, `/dev/kvm`)? | **Yes:** sbx 0.57.0 runs on WSL2 (Ubuntu 24.04). A sandbox reaches a server bound to 127.0.0.1 via host.docker.internal once `localhost:<port>` is allowed. Other ports are blocked, also when the client bypasses the proxy. A blocked request creates a pending approval on the host. |
 | 3 | Is agent use contractually cleared with every customer? | before using it with customers |
 | 4 | License (proposal: Apache 2.0) and GitHub organization | before publishing |
 | 5 | Who reviews the Go core externally? | before 1.0 |
