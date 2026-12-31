@@ -3,7 +3,7 @@
 One binary, two roles: `serve` runs on the host as the broker; `elevate` and `creds` run in the sandbox as thin clients.
 
 ```
-cmd/nottonight/    subcommands
+cmd/nottonight/    subcommands, connects the packages
 internal/
   server/          HTTP on 127.0.0.1, token -> sandbox, order of all steps
   policy/          parse, validate, harden
@@ -11,6 +11,7 @@ internal/
   issuer/          account check, lifetime, baseline policy
     internal/awssts/  the only user of the AWS SDK: source session, STS
   audit/           JSON Lines, one file per run
+  client/          sandbox side: asks the broker, checks the answer
   plaintext/       visible notation for control characters
 ```
 
@@ -35,15 +36,24 @@ A request flows one way: raw request -> `policy` (validated policy) -> `approval
 - `audit` implements `server.AuditLog`. `Record` returns nil only once the line is on the disk (`fsync`), and can be called in parallel. After the first failed write, or when the 64 MiB of a run are used up, it rejects everything until the broker is restarted.
 - `audit` writes a new file for every run and never touches those of earlier runs. Nothing is deleted automatically.
 - `cmd` opens the log with `audit.Open` before `server.Listen` and ends on an error. It passes **every** directory that is mounted into the sandbox. `audit` cannot find them out itself; a forgotten one is not noticed.
-- `cmd` stops the broker when `Broken` is closed and shows `Err`. It closes the log only after `Serve` has returned.
+- `cmd` stops the broker when `Broken` is closed and shows `Err`. It closes the log only after `Serve` has returned, and reads `Err` before that, because `Close` sets an error too.
 - Text of the agent goes through `plaintext.Visible` before it reaches the terminal or the log. There is only this one list of permitted characters.
 - `cmd` passes the same account to `issuer.Open` and `server.Listen`. With different ones no approval can be redeemed.
-- `cmd` gives the token from `server.Listen` only to the sandbox.
+- `cmd` writes the token from `server.Listen` once to the terminal that `approval.OpenTerminal` returned, before `Serve`. Never to standard output, which can be a file.
+- `cmd` starts in this order: flags, terminal, issuer, audit log, port. The audit log comes after the issuer, because every start with an expired login would otherwise leave an empty file.
 - `cmd` passes the value of `--confirm` to `approval.ParseConfirmation` unchanged and ends on an error. The same applies if `approval.OpenTerminal` fails.
-- While the broker runs, only `approval` writes to the terminal. It must be at least 72 columns wide, otherwise wrapped lines lose their prefix.
+- While the broker runs, only `approval` writes to the terminal. `cmd` therefore replaces the standard streams and the default logger before `Serve`. For a profile with `credential_process`, the AWS SDK would otherwise start a program that writes between the questions and reads the answer. A program that opens the terminal itself is not stopped.
+- The terminal must be at least 72 columns wide, otherwise wrapped lines lose their prefix.
 - The policy is regenerated, never passed through. Display, hash and STS call use the same bytes.
 - `encoding/json` accepts duplicate keys and matches field names case-insensitively. Reject both explicitly.
 - AWS sits behind its own package boundary so another provider can be added later. Do not generalize the interface before a second provider exists.
+
+## In the sandbox
+- The sandbox can replace the binary and use the token without it. The checks of `client` and `elevate` prevent mistakes; only the broker enforces anything.
+- Only `client` handles token and credentials. It accepts only the names of the broker, follows no redirect and sends every request once.
+- The text of the command comes from the list of arguments by a fixed rule (`describeCommand`), and the list is what runs. Never run the text.
+- `elevate` removes all other AWS credentials from the environment of the command. A new variable of AWS tools has to be added in `elevate_child.go`.
+- Exit codes of `elevate`: 125 if the command did not run, 128 plus signal if a signal ended it, otherwise that of the command. `serve` returns 0 after Ctrl+C, 1 after a failure and 2 for wrong flags.
 
 ## Which directories are mounted
 `sbx inspect <sandbox>` lists the workspace and all further mounts. Every path on the host counts, also read-only ones: the sandbox could read the log there. Check it again after a sandbox was created anew with other paths.
