@@ -10,3 +10,4 @@
 *.pem
 .aws/
 req.json
+__pycache__/
