@@ -67,11 +67,15 @@ func run(arguments []string, std streams) int {
 // parseFlags reads the flags of a subcommand. It rejects arguments that are left
 // over: with "confirm y" instead of "--confirm y", somebody would believe that a
 // setting has an effect.
-func parseFlags(flags *flag.FlagSet, arguments []string, stderr io.Writer) error {
+//
+// The synopsis is shown with -h. Package flag only knows the flags, so without it an
+// agent would not learn what else belongs to the command.
+func parseFlags(flags *flag.FlagSet, synopsis string, arguments []string, stderr io.Writer) error {
 	flags.SetOutput(io.Discard) // report prints the error, once
 	err := flags.Parse(arguments)
 	if errors.Is(err, flag.ErrHelp) {
 		flags.SetOutput(stderr)
+		_, _ = fmt.Fprintln(stderr, synopsis)
 		flags.PrintDefaults()
 		return errors.New("nothing was done, these are the flags")
 	}

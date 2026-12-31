@@ -47,3 +47,4 @@ Every group starts with its attack tests. They must fail before the code of the 
 - [x] 7.1 Test the exit code of `serve` after a signal and after a failure; verify that the tests fail with a wrong code
 - [x] 7.2 Keep the original streams open while the others are silenced; verify that the test fails without it
 - [x] 7.3 Correct `design.md`: signature of `run`, number of functions, signal channel, region; verify against the code
+- [x] 7.4 Show the whole command with `-h`, because Claude Code in a sandbox did not learn from it that `-- <command>` is needed; verify with a test for all three subcommands

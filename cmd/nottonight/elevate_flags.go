@@ -17,6 +17,16 @@ import (
 // permitted is much smaller.
 const maxPolicyBytes = 32 << 10
 
+const elevateSynopsis = `usage: nottonight elevate --policy <file> --goal <text> --reason <text> [--lifetime <duration>] -- <command>
+
+Asks a human for the permissions of the policy. After a yes it runs the command once
+with them, otherwise nothing runs and the exit code is 125. The human has two minutes,
+so allow at least four for this call.
+
+  nottonight elevate --policy req.json --goal "Upload the report" \
+    --reason "Baseline is read-only" -- aws s3 cp report.csv s3://bucket/report.csv
+`
+
 // elevation is what the caller wants: a request, and the command that runs with the
 // credentials.
 type elevation struct {
@@ -71,7 +81,7 @@ func parseRequest(arguments []string, stderr io.Writer) (client.Request, error) 
 		lifetime = &seconds
 		return err
 	})
-	if err := parseFlags(flags, arguments, stderr); err != nil {
+	if err := parseFlags(flags, elevateSynopsis, arguments, stderr); err != nil {
 		return client.Request{}, err
 	}
 	for _, field := range []struct{ name, value string }{

@@ -9,6 +9,10 @@ import (
 	"github.com/dmoove/nottonight/internal/client"
 )
 
+const credsSynopsis = `usage: nottonight creds
+
+Prints read-only credentials for credential_process. Takes no flags.`
+
 // runCreds prints baseline credentials in the format of credential_process
 // (FR-02).
 //
@@ -24,7 +28,7 @@ func runCreds(arguments []string, std streams) int {
 
 // printCredentials asks the broker and writes its answer with a single write.
 func printCredentials(arguments []string, std streams) error {
-	if err := parseFlags(flag.NewFlagSet("creds", flag.ContinueOnError), arguments, std.stderr); err != nil {
+	if err := parseFlags(flag.NewFlagSet("creds", flag.ContinueOnError), credsSynopsis, arguments, std.stderr); err != nil {
 		return err
 	}
 	broker, err := client.New(os.Getenv)

@@ -12,6 +12,10 @@ import (
 // defaultPort is the port in the documentation and in the rule for sbx.
 const defaultPort = 8765
 
+const serveSynopsis = `usage: nottonight serve --profile <name> --account <ID> --sandbox <name> \
+         --customer <name> --environment <name> --mounted <directory> [flags]
+`
+
 // settings are what the operator chose for this run. No request can change them.
 type settings struct {
 	profile, account               string
@@ -48,7 +52,7 @@ func parseServe(arguments []string, stderr io.Writer) (settings, error) {
 		wanted.mounted = append(wanted.mounted, directory)
 		return nil
 	})
-	if err := parseFlags(flags, arguments, stderr); err != nil {
+	if err := parseFlags(flags, serveSynopsis, arguments, stderr); err != nil {
 		return settings{}, err
 	}
 	if err := wanted.check(); err != nil {
