@@ -1,0 +1,50 @@
+version: "2"
+
+run:
+  tests: true
+
+linters:
+  default: standard
+  enable:
+    - cyclop
+    - funlen
+    - gocognit
+    - nestif
+    - revive
+    - godoclint
+    - gosec
+    - errorlint
+    - nolintlint
+  settings:
+    cyclop:
+      max-complexity: 10
+    gocognit:
+      min-complexity: 15
+    funlen:
+      lines: 60
+      statements: 40
+      ignore-comments: true
+    nestif:
+      min-complexity: 4
+    revive:
+      rules:
+        - name: exported
+        - name: package-comments
+    godoclint:
+      default: basic
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+  exclusions:
+    rules:
+      # Table tests are long by nature, not complex.
+      - path: _test\.go
+        linters: [funlen, cyclop, gocognit]
+      # Errors start with the IAM element name ("Version", "Effect") on purpose.
+      - path: internal/policy/parse\.go
+        linters: [staticcheck]
+        text: "ST1005"
+
+formatters:
+  enable:
+    - gofmt
