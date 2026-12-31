@@ -1,0 +1,110 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "apigateway:GET",
+        "cloudformation:Describe*",
+        "cloudformation:Get*",
+        "cloudformation:List*",
+        "cloudwatch:Describe*",
+        "cloudwatch:GetDashboard",
+        "cloudwatch:GetMetric*",
+        "cloudwatch:List*",
+        "dynamodb:Describe*",
+        "dynamodb:List*",
+        "ec2:Describe*",
+        "ecs:Describe*",
+        "ecs:List*",
+        "events:Describe*",
+        "events:List*",
+        "iam:Get*",
+        "iam:List*",
+        "lambda:GetFunctionC*",
+        "lambda:GetPolicy",
+        "lambda:List*",
+        "logs:Describe*",
+        "logs:FilterLogEvents",
+        "logs:Get*",
+        "logs:List*",
+        "logs:StartQuery",
+        "rds:Describe*",
+        "rds:List*",
+        "s3:GetBucket*",
+        "s3:GetEncryptionConfiguration",
+        "s3:GetLifecycleConfiguration",
+        "s3:ListAllMyBuckets",
+        "s3:ListBucket*",
+        "sns:Get*",
+        "sns:List*",
+        "sqs:Get*",
+        "sqs:List*",
+        "states:Describe*",
+        "states:GetExecutionHistory",
+        "states:List*",
+        "acm:DescribeCertificate",
+        "acm:ListCertificates",
+        "application-autoscaling:Describe*",
+        "autoscaling:DescribeAutoScaling*",
+        "cloudtrail:DescribeTrails",
+        "cloudtrail:LookupEvents",
+        "codebuild:BatchGetB*",
+        "codebuild:BatchGetP*",
+        "codebuild:List*",
+        "codepipeline:GetPipeline*",
+        "codepipeline:List*",
+        "cognito-idp:DescribeUserPool",
+        "cognito-idp:ListUserPoolClients",
+        "cognito-idp:ListUserPools",
+        "ecr:Describe*",
+        "eks:Describe*",
+        "eks:List*",
+        "elasticache:Describe*",
+        "elasticloadbalancing:Describe*",
+        "kinesis:Describe*",
+        "kinesis:List*",
+        "kms:DescribeKey",
+        "kms:GetKeyPolicy",
+        "kms:List*",
+        "route53:Get*",
+        "route53:List*",
+        "scheduler:Get*",
+        "scheduler:List*",
+        "secretsmanager:DescribeSecret",
+        "secretsmanager:ListSecrets",
+        "ssm:Describe*",
+        "tag:Get*",
+        "wafv2:GetWebACL*",
+        "wafv2:ListWebACLs",
+        "xray:BatchGetTraces",
+        "xray:Get*"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceAccount": "000000000000"
+        }
+      }
+    },
+    {
+      "Effect": "Deny",
+      "Action": [
+        "ec2:DescribeInstanceAttribute",
+        "ec2:DescribeLaunchTemplateVersions",
+        "ec2:DescribeVpnConnections"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Effect": "Deny",
+      "Action": [
+        "apigateway:GET"
+      ],
+      "Resource": [
+        "arn:aws:apigateway:*::/apikeys*",
+        "arn:aws:apigateway:*::/usageplans/*/keys*"
+      ]
+    }
+  ]
+}

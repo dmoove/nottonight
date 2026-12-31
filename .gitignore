@@ -1,0 +1,12 @@
+/nottonight
+/bin/
+/dist/
+*.exe
+*.test
+*.out
+*.jsonl
+.env
+*.token
+*.pem
+.aws/
+req.json
