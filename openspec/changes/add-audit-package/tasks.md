@@ -37,5 +37,5 @@ Every group starts with its attack tests. They must fail before the code of the 
 
 - [x] 6.1 Hand out credentials for a baseline and an elevate request with the real log and look for all secrets in the file; verify that the test fails if a secret is recorded
 - [x] 6.2 Correct the texts: `log-full` has no exchange ID (spec), line inside of the mutex and tests (design), how to list the mounted directories (`docs/architecture.md`); verify them against the code and the help of `sbx`
-- [ ] 6.3 Run the tests on macOS and Windows in CI, with the default location and other upper and lower case; verify that they pass on Windows, and on macOS with the first run of the pull request
+- [x] 6.3 Run the tests on macOS and Windows in CI, with the default location and other upper and lower case; verify that they pass on Windows, and on macOS with the first run of the pull request
 - [x] 6.4 Test that a failure to store the directory is an error; verify that the test fails without the call
