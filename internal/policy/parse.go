@@ -14,6 +14,9 @@ import (
 // without accepting duplicate keys or ignoring upper and lower case.
 type object map[string]json.RawMessage
 
+// parsePolicy reads the requested policy strictly: only Version and Statement
+// are permitted, and the version must be the one this package generates. An
+// element that is ignored here could mean something to a reader of the request.
 func parsePolicy(raw []byte) ([]Statement, error) {
 	policy, err := parseObject(raw, "Version", "Statement")
 	if err != nil {
@@ -41,6 +44,9 @@ func parsePolicy(raw []byte) ([]Statement, error) {
 	return statements, nil
 }
 
+// parseStatement reads one statement. Only Allow is accepted, and elements such
+// as NotAction, NotResource or Principal are rejected as unknown, because a
+// negation would permit everything that nobody listed.
 func parseStatement(raw json.RawMessage) (Statement, error) {
 	members, err := parseObject(raw, "Effect", "Action", "Resource", "Condition")
 	if err != nil {
@@ -97,6 +103,8 @@ func parseConditions(raw json.RawMessage) ([]Condition, error) {
 
 // parseObject reads exactly one non-empty JSON object. If names are given, no
 // other member is permitted.
+//
+//nolint:cyclop,gocognit // One strict token loop; splitting it would scatter the checks.
 func parseObject(raw []byte, permitted ...string) (object, error) {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	start, err := decoder.Token()
@@ -140,6 +148,8 @@ func parseObject(raw []byte, permitted ...string) (object, error) {
 	return members, nil
 }
 
+// parseList reads a non-empty JSON list. The prefix check keeps null from
+// silently becoming an empty list.
 func parseList(raw json.RawMessage) ([]json.RawMessage, error) {
 	if !bytes.HasPrefix(raw, []byte("[")) {
 		return nil, errors.New("must be a list")
@@ -175,6 +185,8 @@ func parseStrings(raw json.RawMessage) ([]string, error) {
 	return values, nil
 }
 
+// parseString reads a JSON string of printable ASCII. Look-alike or invisible
+// characters could make the shown policy differ from what a human believes.
 func parseString(raw json.RawMessage) (string, error) {
 	// Without this check, null would silently become an empty string.
 	if !bytes.HasPrefix(raw, []byte(`"`)) {
@@ -190,6 +202,7 @@ func parseString(raw json.RawMessage) (string, error) {
 	return value, nil
 }
 
+// isPrintableASCII reports whether text consists of space to tilde only.
 func isPrintableASCII(text string) bool {
 	for i := range len(text) {
 		if text[i] < ' ' || text[i] > '~' {

@@ -8,6 +8,7 @@ import (
 	"strings"
 )
 
+// The patterns describe what is accepted. Everything else is rejected.
 var (
 	actionPattern       = regexp.MustCompile(`\A([a-z0-9-]+):([A-Za-z0-9]+)\z`)
 	arnPrefixPattern    = regexp.MustCompile(`\Aarn:aws[a-z-]*:[a-z0-9-]+\z`)
@@ -16,6 +17,8 @@ var (
 	supportedOperators = []string{operatorEquals, "ArnEquals", "ForAllValues:StringEquals"}
 )
 
+// checkStatement rejects a statement if any action, resource or condition is
+// not permitted for the account.
 func checkStatement(statement Statement, account string) error {
 	for _, action := range statement.Actions {
 		if err := checkAction(action); err != nil {
@@ -30,6 +33,8 @@ func checkStatement(statement Statement, account string) error {
 	return checkConditions(statement.Conditions, account)
 }
 
+// checkAction rejects wildcards and blocked actions. A wildcard would grant
+// actions that neither the lists nor the approving human have seen.
 func checkAction(action string) error {
 	parts := actionPattern.FindStringSubmatch(action)
 	if parts == nil {
@@ -41,6 +46,9 @@ func checkAction(action string) error {
 	return nil
 }
 
+// checkResource accepts "*" or a complete ARN, and rejects ARNs of other
+// accounts and policy variables. "*" stays bounded by the account condition
+// that bindToAccount adds.
 func checkResource(resource, account string) error {
 	if resource == "*" {
 		return nil
@@ -60,6 +68,8 @@ func checkResource(resource, account string) error {
 	return nil
 }
 
+// checkConditions rejects unsupported operators and keys, duplicate keys,
+// policy variables and any attempt to set the account condition differently.
 func checkConditions(conditions []Condition, account string) error {
 	type operatorAndKey struct{ operator, key string }
 	seen := map[operatorAndKey]bool{}
@@ -88,12 +98,16 @@ func checkConditions(conditions []Condition, account string) error {
 	return nil
 }
 
+// isAccountCondition reports whether the condition is exactly the one that the
+// broker would add itself.
 func isAccountCondition(condition Condition, account string) bool {
 	return condition.Operator == operatorEquals &&
 		condition.Key == accountConditionKey &&
 		slices.Equal(condition.Values, []string{account})
 }
 
+// rejectVariable rejects "${...}". AWS resolves it at request time, so the
+// approving human could not see the effective value.
 func rejectVariable(text string) error {
 	if strings.Contains(text, "${") {
 		return errors.New("policy variables are not supported")

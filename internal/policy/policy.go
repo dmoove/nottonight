@@ -24,6 +24,7 @@ const (
 	accountConditionKey = "aws:ResourceAccount"
 )
 
+// accountPattern matches an AWS account ID. \A and \z anchor the whole text.
 var accountPattern = regexp.MustCompile(`\A[0-9]{12}\z`)
 
 // Statement allows actions on resources if all conditions are met.
@@ -115,11 +116,14 @@ func bindToAccount(conditions []Condition, account string) []Condition {
 	})
 }
 
+// documentJSON is the shape of the generated policy. Only these fields can
+// reach STS, whatever the request contained.
 type documentJSON struct {
 	Version   string
 	Statement []statementJSON
 }
 
+// statementJSON is one statement of the generated policy.
 type statementJSON struct {
 	Effect    string
 	Action    []string
@@ -127,6 +131,8 @@ type statementJSON struct {
 	Condition map[string]map[string][]string
 }
 
+// generateDocument writes a new policy from the validated statements, so that
+// no text of the request is passed on. The effect is always Allow.
 func generateDocument(statements []Statement) (string, error) {
 	document := documentJSON{Version: policyVersion}
 	for _, statement := range statements {
