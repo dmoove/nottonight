@@ -49,7 +49,7 @@ The broker does not start from your admin session but from a dedicated agent rol
 
 ### v0.1
 - **FR-01** One start per sandbox, with exactly one customer account and its own broker token. The broker checks the account ID via `GetCallerIdentity` and aborts on mismatch.
-- **FR-02** Baseline credentials via `credential_process`: your session, scoped down with `sts:GetScopedCredentials` to a read-only policy.
+- **FR-02** Baseline credentials via `credential_process`: your session, scoped down with `sts:GetScopedCredentials` to a read-only policy. They live for 4 minutes; if the session expires sooner, the broker refuses.
 - **FR-03** `nottonight elevate --policy req.json --goal "…" --reason "…" -- <command>`: the agent requests specific actions and resources. **What it wants to achieve**, **why** and **which command it wants to run** are mandatory. If anything is missing, the request is rejected.
 - **FR-04** Elevated credentials are derived from **your** session (not from the baseline) and contain only the requested permissions.
 - **FR-05** Validation before display. Rejected: wildcards in actions, `NotAction`, `NotResource`, `Deny`, unknown fields, unsupported conditions (allowed: `StringEquals`, `ArnEquals`, `ForAllValues:StringEquals`), more than 2,048 characters, blocked actions (`iam:*`, `sts:*`, `organizations:*`, `cloudtrail:*`, deletion of data and backups, indirect paths per FR-12).

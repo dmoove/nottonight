@@ -40,8 +40,8 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-          # There are no dependencies to cache yet.
-          cache: false
+          # Caches the AWS SDK. go.sum decides what is accepted, not the cache.
+          cache: true
       - name: Check format
         run: test -z "$(gofmt -l .)" || { gofmt -d .; exit 1; }
       - run: go vet ./...
