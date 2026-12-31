@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/dmoove/nottonight/internal/approval"
 	"github.com/dmoove/nottonight/internal/policy"
@@ -56,6 +57,34 @@ func TestFaultyContentIsNotShown(t *testing.T) {
 	for _, event := range b.audit.recorded() {
 		if event.Kind != EventRejected || event.Detail == "" || event.RequestID != "" {
 			t.Errorf("event %+v", event)
+		}
+	}
+}
+
+// The text of a rejection goes to the audit log, so the agent must not be able to
+// fill the log with it. It also must not describe the inside of the broker.
+func TestRejectionIsShortAndNamesNoInternals(t *testing.T) {
+	b := startBroker(t)
+	long := strings.Repeat("\u00e4", 7000)
+	for name, content := range map[string]string{
+		"long field":     strings.Replace(validContent, `{`, `{"`+long+`":1,`, 1),
+		"long in policy": strings.Replace(validContent, `"Effect"`, `"`+long+`":1,"Effect"`, 1),
+		"unknown field":  strings.Replace(validContent, `{`, `{"approved":true,`, 1),
+		"wrong type":     strings.Replace(validContent, `"fix the page"`, `7`, 1),
+		"no object":      `[]`,
+		"no JSON":        `hello`,
+	} {
+		got := b.send("/v1/elevate", content)
+		if got.status != 400 || len(got.body) > 600 || !utf8.ValidString(got.body) {
+			t.Errorf("%s: %d, %d bytes", name, got.status, len(got.body))
+		}
+		if strings.Contains(got.body, "Go ") || strings.Contains(got.body, "server.") {
+			t.Errorf("%s: %q", name, got.body)
+		}
+	}
+	for _, event := range b.audit.recorded() {
+		if len(event.Detail) > 600 {
+			t.Errorf("detail has %d bytes", len(event.Detail))
 		}
 	}
 }

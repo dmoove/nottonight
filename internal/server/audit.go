@@ -49,7 +49,8 @@ const (
 // Event is one record. It has no field for a secret key, a session token or the
 // token of the broker, so none of them can be recorded by mistake.
 type Event struct {
-	Kind      EventKind
+	Kind EventKind
+	// Operation is empty if the path was unknown.
 	Operation Operation
 	// ExchangeID is random and connects the events of one HTTP request.
 	ExchangeID string

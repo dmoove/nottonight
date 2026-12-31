@@ -79,6 +79,7 @@ Header: `Authorization: Bearer <token>`. A successful answer already has the for
 |---|---|---|
 | 400, 413 | rejected request, valid token | what to correct |
 | 401 | host or token | "Not tonight." |
+| 400, 431 | faulty HTTP, for example without a host header | text of Go, before our checks |
 | 403 | denied, refused, not recorded, internal error | "Not tonight." |
 | 404, 405 | wrong path or method, valid token | short text |
 | 503 | too many parallel requests | "Not tonight." |
@@ -138,7 +139,7 @@ type AuditLog interface {
 
 | Kind | When | If recording fails |
 |---|---|---|
-| `rejected` | faulty request, or no free slot | stays rejected |
+| `rejected` | faulty request, unknown path or method, or no free slot | stays rejected |
 | `denied` | no yes | stays denied |
 | `issuing` | before `Elevate` or `Baseline` | AWS is not asked |
 | `issued` | before the answer | credentials are dropped |
@@ -179,9 +180,10 @@ Real HTTP over a real local port. `approval` is real, with a fake terminal. The 
 
 ## Risks / Trade-offs
 
+- [If a client sends further bytes after its request and then disconnects, Go does not notice it (found during verification)] → the question stays open until its timeout of 2 minutes. A yes is still needed, and the credentials reach nobody. Not tried through the proxy.
 - [A later version of `sbx` may treat host, waiting time or disconnect differently] → the test above has to be repeated then. Every difference leads to a refusal or an unused question, not to an issuance without approval.
 - [WSL2 forwards `localhost` from Windows, so Windows programs and browsers reach the port too] → they are strangers without a token.
 - [A local process can hold many connections open without a token] → each ends after 5 to 10 seconds. It can disturb the broker, but gets nothing.
 - [The agent can call elevate in a loop and tire the human (T6)] → one question at a time; it remains a risk of the spec. A pause after a denial would be a change of its own.
-- [An agent with a token can fill the log with rejected requests] → each event is small, raw content is not recorded. A full disk stops every issuance, which is the safe direction. Rotation belongs to `audit`.
+- [An agent with a token can fill the log with rejected requests] → raw content is not recorded, and the text of a rejection is cut after 500 bytes. A full disk stops every issuance, which is the safe direction. Rotation belongs to `audit`.
 - [Token and credentials cross the host without encryption] → only over the loopback interface and the trusted proxy.

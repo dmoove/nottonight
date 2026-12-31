@@ -16,13 +16,13 @@ import (
 func (s *Server) elevate(ctx context.Context, content []byte, event Event) answer {
 	request, err := s.readElevate(content)
 	if err != nil {
-		return s.reject(event, http.StatusBadRequest, err.Error())
+		return s.reject(event, http.StatusBadRequest, causeContent, err.Error())
 	}
 	approved, err := s.config.Approver.Ask(ctx, request)
 	var denied *approval.Denied
 	if err != nil && !errors.As(err, &denied) {
 		// The only other error is a faulty request, and it was not shown.
-		return s.reject(event, http.StatusBadRequest, err.Error())
+		return s.reject(event, http.StatusBadRequest, causeContent, err.Error())
 	}
 
 	event.Policy, event.Lifetime = request.Policy.Document(), request.Lifetime

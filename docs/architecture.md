@@ -30,7 +30,7 @@ A request flows one way: raw request -> `policy` (validated policy) -> `approval
 - `Denied.Cause`, `Denied.RequestID`, `Refused.Cause` and `Refused.Detail` go to the audit log, never to the agent.
 - `server` identifies a sandbox by its token only. Requests arrive through the `sbx` proxy on the host, so the source address says nothing. The proxy also replaces the host with `localhost`.
 - `server` records every issuance before AWS is asked and again before the credentials leave the broker. Without the record nothing is handed out. `server.Listen` rejects a missing audit log; there is no default.
-- `server` reads the content to its end before it asks the human. Only then does Go notice that a client disconnects.
+- `server` reads the content to its end before it asks the human. Only then does Go notice that a client disconnects, and only if the client sent nothing after the content.
 - `audit` will implement `server.AuditLog`. `Record` returns nil only once the event is stored, and can be called in parallel.
 - `cmd` passes the same account to `issuer.Open` and `server.Listen`. With different ones no approval can be redeemed.
 - `cmd` gives the token from `server.Listen` only to the sandbox.

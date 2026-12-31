@@ -25,6 +25,23 @@ type elevateContent struct {
 	LifetimeSeconds int64          `json:"lifetime_seconds"`
 }
 
+// describeFault says what is wrong with the JSON and where. The errors of package
+// json also name types of this program, which do not help the agent.
+func describeFault(err error) error {
+	var semantic *json.SemanticError
+	var syntactic *jsontext.SyntacticError
+	switch {
+	case errors.Is(err, json.ErrUnknownName) && errors.As(err, &semantic):
+		return fmt.Errorf("unknown field %q", semantic.JSONPointer)
+	case errors.Is(err, jsontext.ErrDuplicateName) && errors.As(err, &syntactic):
+		return fmt.Errorf("field %q appears twice", syntactic.JSONPointer)
+	case errors.As(err, &semantic) && semantic.JSONPointer != "":
+		return fmt.Errorf("field %q has the wrong type or an impossible value", semantic.JSONPointer)
+	default:
+		return errors.New("the content must be exactly one JSON object in valid UTF-8")
+	}
+}
+
 // readElevate turns the content into a request for the human. The error says what
 // to correct.
 //
@@ -39,7 +56,7 @@ func (s *Server) readElevate(content []byte) (approval.Request, error) {
 	// A null overwrites the default with zero and is rejected below.
 	fields := elevateContent{LifetimeSeconds: int64(approval.DefaultLifetime / time.Second)}
 	if err := json.Unmarshal(content, &fields, json.RejectUnknownMembers(true)); err != nil {
-		return approval.Request{}, fmt.Errorf("invalid content: %w", err)
+		return approval.Request{}, describeFault(err)
 	}
 	if len(fields.Policy) == 0 {
 		return approval.Request{}, errors.New("the policy is missing")

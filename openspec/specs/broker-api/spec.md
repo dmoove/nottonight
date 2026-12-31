@@ -99,8 +99,12 @@ The broker MUST end every request after a fixed time. Header and content MUST ar
 - **THEN** the credentials still reach the client
 
 #### Scenario: Client gives up
-- **WHEN** the client closes the connection while the question is open
+- **WHEN** the client closes the connection while the question is open, and sent nothing after its request
 - **THEN** the question ends and nothing is issued
+
+#### Scenario: Client sends more than its request and gives up
+- **WHEN** the client sends further bytes after its request and then closes the connection
+- **THEN** the question can stay open until its timeout, a yes is still needed, and credentials that are issued after it reach nobody
 
 ### Requirement: Bounded parallel work
 The broker MUST process only a few requests with a valid token at the same time and MUST refuse further ones at once, without a queue.
@@ -155,11 +159,15 @@ The broker MUST answer an elevate request with credentials only if the human app
 - **THEN** the human is asked again
 
 ### Requirement: Denials name no cause
-Every refusal after a valid request, and every one because of host or token, MUST carry the message "Not tonight." and no cause. The cause goes to the audit log if the token was valid.
+Every refusal after a valid request, and every one because of host or token, MUST carry the message "Not tonight." and no cause. The cause goes to the audit log if the token was valid. Faulty HTTP is refused before these checks and with a text of its own.
 
 #### Scenario: Denied, refused or not recorded
 - **WHEN** the human denies, AWS refuses, the audit log fails or the broker has an internal error
 - **THEN** the answer is the same in all four cases
+
+#### Scenario: Faulty HTTP
+- **WHEN** a request is not valid HTTP, for example because it has no host header
+- **THEN** it is refused with an HTTP error that says nothing about token, path or broker
 
 ### Requirement: No issuance without a record
 The broker MUST record every issuance before it asks AWS, and again with access key ID and expiry before it hands out the credentials. If the first record fails, AWS MUST NOT be asked. If the second one fails, the credentials MUST NOT leave the broker.
@@ -178,6 +186,14 @@ The broker MUST record rejected, denied and refused requests with a valid token,
 #### Scenario: Denied request
 - **WHEN** the human denies a request
 - **THEN** the record contains the request ID that the human saw, the policy, the statements of the agent and the cause
+
+#### Scenario: Unknown path or method
+- **WHEN** a request with a valid token names an unknown path or uses another method than `POST`
+- **THEN** it is rejected and recorded
+
+#### Scenario: Long text from the agent
+- **WHEN** the reason for a rejection quotes a very long text of the agent
+- **THEN** it is shortened in the record and in the answer
 
 #### Scenario: Request without a valid token
 - **WHEN** a request is refused because of its host or token

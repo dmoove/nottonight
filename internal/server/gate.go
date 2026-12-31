@@ -15,8 +15,14 @@ import (
 const (
 	causeBusy    = "busy"
 	causeContent = "content"
+	causeMethod  = "method"
+	causePath    = "path"
 	causeCrash   = "crash"
 )
+
+// maxProblemBytes limits the text of a rejection. It can quote the agent and goes
+// to the audit log, which the agent must not be able to fill with it.
+const maxProblemBytes = 500
 
 // operation answers a request that passed the gate. The event contains what is
 // known so far. An operation returns its answer instead of writing it, so that
@@ -59,19 +65,19 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name, run, known := s.operationAt(r.URL.Path)
-	if !known {
-		rejection(http.StatusNotFound, "unknown path").write(w)
-		return
-	}
-	if r.Method != http.MethodPost {
-		rejection(http.StatusMethodNotAllowed, "only POST is supported").write(w)
-		return
-	}
 	event := Event{
 		Operation:  name,
 		ExchangeID: rand.Text(),
 		SandboxID:  s.config.SandboxID,
 		Account:    s.config.Account,
+	}
+	if !known {
+		s.reject(event, http.StatusNotFound, causePath, "unknown path").write(w)
+		return
+	}
+	if r.Method != http.MethodPost {
+		s.reject(event, http.StatusMethodNotAllowed, causeMethod, "only POST is supported").write(w)
+		return
 	}
 	select {
 	case s.slots <- struct{}{}:
@@ -102,7 +108,9 @@ func (s *Server) operationAt(path string) (Operation, operation, bool) {
 // too large or does not arrive completely, and turns a crash into a refusal.
 //
 // The content is read to its end before anything else happens. Only then does Go
-// notice that a client disconnects, and only then does a question end with it.
+// notice that a client disconnects, and only then does a question end with it. Go
+// does not notice it if the client sent more bytes after the content; then the
+// question stays open until its timeout.
 func (s *Server) perform(run operation, r *http.Request, event Event) (result answer) {
 	defer func() {
 		if recover() == nil {
@@ -116,17 +124,21 @@ func (s *Server) perform(run operation, r *http.Request, event Event) (result an
 	content, err := io.ReadAll(r.Body)
 	var tooLarge *http.MaxBytesError
 	if errors.As(err, &tooLarge) {
-		return s.reject(event, http.StatusRequestEntityTooLarge, "the content is too large")
+		return s.reject(event, http.StatusRequestEntityTooLarge, causeContent, "the content is too large")
 	}
 	if err != nil {
-		return s.reject(event, http.StatusBadRequest, "the content did not arrive completely")
+		return s.reject(event, http.StatusBadRequest, causeContent, "the content did not arrive completely")
 	}
 	return run(r.Context(), content, event)
 }
 
 // reject records a faulty request and tells the sandbox what to correct.
-func (s *Server) reject(event Event, status int, problem string) answer {
-	s.recordFailure(event, EventRejected, causeContent, problem)
+func (s *Server) reject(event Event, status int, cause, problem string) answer {
+	if len(problem) > maxProblemBytes {
+		// The cut can go through a character, which would be invalid UTF-8.
+		problem = strings.ToValidUTF8(problem[:maxProblemBytes], "") + " [shortened]"
+	}
+	s.recordFailure(event, EventRejected, cause, problem)
 	return rejection(status, problem)
 }
 

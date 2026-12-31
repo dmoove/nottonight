@@ -136,6 +136,22 @@ func TestUnknownPathAndMethodWithToken(t *testing.T) {
 		}
 	}
 	b.assertNothingIssued()
+
+	// Whoever has the token is recorded, also for requests that do nothing.
+	events := b.audit.recorded()
+	if len(events) != 10 {
+		t.Fatalf("%d events for 10 requests", len(events))
+	}
+	for i, event := range events {
+		cause, operation := "path", Operation("")
+		if i >= 6 {
+			cause, operation = "method", OperationBaseline
+		}
+		if event.Kind != EventRejected || event.Cause != cause || event.Operation != operation ||
+			event.SandboxID != testSandbox || event.ExchangeID == "" {
+			t.Errorf("event %+v", event)
+		}
+	}
 }
 
 func TestStrangersDoNotDisturbTheHuman(t *testing.T) {
