@@ -55,7 +55,7 @@ The broker does not start from your admin session but from a dedicated agent rol
 - **FR-05** Validation before display. Rejected: wildcards in actions, `NotAction`, `NotResource`, `Deny`, unknown fields, unsupported conditions (allowed: `StringEquals`, `ArnEquals`, `ForAllValues:StringEquals`), more than 2,048 characters, blocked actions (`iam:*`, `sts:*`, `organizations:*`, `cloudtrail:*`, deletion of data and backups, indirect paths per FR-12).
 - **FR-06** Approval in the broker's terminal, outside the sandbox. Shown in readable form: customer, environment, account, actions, resources, duration, conditions. Goal, reason and planned command appear separately below, marked as unverified statements by the agent. Write permissions are highlighted.
 - **FR-07** No answer, error or timeout means denial. A denial reports "Not tonight."
-- **FR-08** Each approval is valid for exactly one credential issuance. Default lifetime 60 seconds. The agent may request longer (15 minutes at most); the lifetime is shown in the approval.
+- **FR-08** Each approval is valid for exactly one credential issuance. Default lifetime 60 seconds. The agent may request longer (15 minutes at most); the lifetime is shown in the approval. It can never exceed the remaining lifetime of the source session. If the session expires too soon, the broker denies the request; it never shortens an approved lifetime (FR-11). Credentials from `aws login` last 15 minutes in total, so the full 15 minutes are practically out of reach there.
 - **FR-09** Audit log as JSON Lines: request, decision, policy, access key ID, expiry. No secrets. `ScopedSessionDescription` is set.
 - **FR-10 Mandatory account isolation:** the account ID of the source session is checked via `GetCallerIdentity` at start **and before every credential issuance**. A mismatch means nothing is issued. An identity in the customer account does not mean the resources live there: resource policies allow access to other accounts. The broker therefore adds the condition `aws:ResourceAccount` = customer account to every policy (baseline and elevate). Exceptions are named individually and visible in the approval.
 - **FR-11 Immutability and atomicity:** every approval is bound to request ID, sandbox ID, AWS account, validated policy and credential lifetime. The broker assigns the request ID; the sandbox ID is derived from the token, never from anything the agent states. If any value changes, a new approval is required. Even with parallel requests it is consumed exactly once, and a failed issuance consumes it too. The policy is **validated again** at issuance.
@@ -79,7 +79,7 @@ The broker does not start from your admin session but from a dedicated agent rol
 - `GetScopedCredentials` needs temporary credentials, the `sts:GetScopedCredentials` permission and a regional STS endpoint.
 - The inline policy is limited to 2,048 characters. The result never has more permissions than your session.
 - Scope layers add up (three at most). If your session is already restricted several times, the call may fail.
-- Some services do not work with scoped credentials, e.g. MemoryDB and Amazon Quick.
+- Some services do not work with scoped credentials: MemoryDB, Amazon Quick, CloudSearch, and older versions of Neptune and OpenSearch.
 
 ## Architecture
 
@@ -123,7 +123,7 @@ Your session, customer resources and data, the audit log, the approval decision.
 | T9 | Another local process talks to the broker | bind to localhost, token, approval | a process holding the token gets the baseline |
 | T10 | Approved credentials must be gone immediately | short lifetime | revocation only together with the source session |
 | T11 | Agent tampers with NotTonight itself | broker runs outside, installed only by you, review | undetected bug in the code |
-| T12 | Read-only reads sensitive data (logs, configuration) | denies in the baseline policy | limited by the 2,048 characters |
+| T12 | Read-only reads sensitive data (logs, configuration) | no stored data or secrets in the baseline policy, denies for known exceptions | logs, environment variables and Step Functions inputs stay readable; the list of sensitive reads is incomplete |
 | T13 | Prompt injection via logs, data, search results or web pages leads to data exfiltration | no unrestricted URL fetching next to AWS data | model API, handover between profiles, T8 |
 | T14 | Server-side tools bypass the egress proxy | MCP off in the AWS profile; web search allowed because the query does not reach an attacker's server | search results may contain injections |
 | T15 | Upload via allowed destinations (GitHub, package registry) with a foreign token | read-only or mirror | open as long as the method is not checked |
@@ -146,9 +146,9 @@ Rejection of a missing goal or reason, unsupported conditions, wildcards, blocke
 ## Open questions
 | # | Topic | Next step |
 |---|---|---|
-| 1 | Does a useful read-only baseline fit into 2,048 characters? | try before writing Go code |
+| 1 | Does a useful read-only baseline fit into 2,048 characters? | **Yes:** 1,938 characters for 35 services, accepted by STS at 60% token utilization ([spike](../spikes/baseline-policy/README.md)) |
 | 2 | Does `sbx` run in WSL2 (Ubuntu 24.04+, `/dev/kvm`)? | test |
 | 3 | Is agent use contractually cleared with every customer? | before using it with customers |
 | 4 | License (proposal: Apache 2.0) and GitHub organization | before publishing |
 | 5 | Who reviews the Go core externally? | before 1.0 |
-| 6 | Which services and reads break with `aws:ResourceAccount`, and does the condition fit into 2,048 characters? | test together with 1 |
+| 6 | Which services and reads break with `aws:ResourceAccount`, and does the condition fit into 2,048 characters? | **It fits.** Of 42 tested reads only `iam:GetPolicy` on AWS managed policies breaks; no exception planned. Most tested reads are list calls, so watch for more in use |
