@@ -56,7 +56,7 @@ The broker does not start from your admin session but from a dedicated agent rol
 - **FR-06** Approval in the broker's terminal, outside the sandbox. Shown in readable form: customer, environment, account, actions, resources, duration, conditions. Goal, reason and planned command appear separately below, marked as unverified statements by the agent. Write permissions are highlighted. The human confirms with a random four-digit code. A plain `y` is opt-in, set only when the broker starts on the host, never by a request. An unknown setting aborts the start; any other answer denies.
 - **FR-07** No answer, error or timeout means denial. A denial reports "Not tonight."
 - **FR-08** Each approval is valid for exactly one credential issuance. Default lifetime 60 seconds. The agent may request longer (15 minutes at most); the lifetime is shown in the approval. It can never exceed the remaining lifetime of the source session. If the session expires too soon, the broker denies the request; it never shortens an approved lifetime (FR-11). Credentials from `aws login` last 15 minutes in total, so the full 15 minutes are practically out of reach there.
-- **FR-09** Audit log as JSON Lines: request, decision, policy, access key ID, expiry. No secrets. `ScopedSessionDescription` is set.
+- **FR-09** Audit log as JSON Lines: request, decision, policy, access key ID, expiry. No secrets. `ScopedSessionDescription` is set. A record counts only once it is on the disk; without it nothing is issued. Each run writes its own file, readable by the owner only and outside of everything that is mounted into the sandbox. One run writes at most 64 MiB.
 - **FR-10 Mandatory account isolation:** the account ID of the source session is checked via `GetCallerIdentity` at start **and before every credential issuance**. A mismatch means nothing is issued. An identity in the customer account does not mean the resources live there: resource policies allow access to other accounts. The broker therefore adds the condition `aws:ResourceAccount` = customer account to every policy (baseline and elevate). Exceptions are named individually and visible in the approval.
 - **FR-11 Immutability and atomicity:** every approval is bound to request ID, sandbox ID, AWS account, validated policy and credential lifetime. The broker assigns the request ID; the sandbox ID is derived from the token, never from anything the agent states. If any value changes, a new approval is required. Even with parallel requests it is consumed exactly once, and a failed issuance consumes it too. The policy is **validated again** at issuance.
 - **FR-12 Indirect permissions:** direct permissions only take effect through the call itself. Indirect ones let code or commands run with the permissions of other roles, or open up access. Known critical paths are **blocked** in v0.1, among them `iam:PassRole`, changing Lambda code and configuration, `ssm:SendCommand` and `ssm:StartSession`, `ecs:ExecuteCommand`/`RunTask`/`RegisterTaskDefinition`, changing CloudFormation stacks, `codebuild:StartBuild`, `states:UpdateStateMachine`, EKS access entries and reading secrets. The list is **not complete**. Larger deployments keep running through CDK and GitLab CI/CD; NotTonight is not a deployment broker.
@@ -70,7 +70,7 @@ The broker does not start from your admin session but from a dedicated agent rol
 
 ## Non-functional requirements
 - **Security:** fail closed; the broker listens on `127.0.0.1` only; the policy shown is exactly the one sent to STS; control characters in agent-provided text are replaced by a visible notation such as `<U+001B>` and never reach the terminal.
-- **Portability:** one binary for Linux, macOS, Windows (x86, ARM). v0.1 is only tested on WSL2 Ubuntu.
+- **Portability:** one binary for Linux, macOS, Windows (x86, ARM). v0.1 is only tried out on WSL2 Ubuntu; the unit tests also run on macOS and Windows.
 - **Maintainability:** standard library and AWS SDK; new dependencies only after review.
 - **Effort:** about one day per week, weekly preview updates.
 
@@ -129,6 +129,7 @@ Your session, customer resources and data, the audit log, the approval decision.
 | T15 | Upload via allowed destinations (GitHub, package registry) with a foreign token | read-only or mirror | open as long as the method is not checked |
 | T16 | Issued credentials access resources in foreign accounts (e.g. upload to a foreign bucket) | `aws:ResourceAccount` in every policy (FR-10) | services without support; foreign credentials remain T8 |
 | T17 | Broker bug or an overlooked approval grants too much | agent role as upper bound | without an agent role your session is the upper bound |
+| T18 | Agent floods the audit log with rejected requests to fill the disk or to act without records | 64 MiB per run, then nothing is issued until a restart (FR-09) | the agent can lock itself out |
 
 **Later (optional):** the proxy only lets through requests signed with an access key ID issued by NotTonight (needs TLS interception).
 

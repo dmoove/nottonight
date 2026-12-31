@@ -10,7 +10,8 @@ internal/
   approval/        display, yes/no, single use
   issuer/          account check, lifetime, baseline policy
     internal/awssts/  the only user of the AWS SDK: source session, STS
-  audit/           JSON Lines
+  audit/           JSON Lines, one file per run
+  plaintext/       visible notation for control characters
 ```
 
 A request flows one way: raw request -> `policy` (validated policy) -> `approval` -> `issuer` (credentials). `server` calls these steps in this order.
@@ -31,7 +32,11 @@ A request flows one way: raw request -> `policy` (validated policy) -> `approval
 - `server` identifies a sandbox by its token only. Requests arrive through the `sbx` proxy on the host, so the source address says nothing. The proxy also replaces the host with `localhost`.
 - `server` records every issuance before AWS is asked and again before the credentials leave the broker. Without the record nothing is handed out. `server.Listen` rejects a missing audit log; there is no default.
 - `server` reads the content to its end before it asks the human. Only then does Go notice that a client disconnects, and only if the client sent nothing after the content.
-- `audit` will implement `server.AuditLog`. `Record` returns nil only once the event is stored, and can be called in parallel.
+- `audit` implements `server.AuditLog`. `Record` returns nil only once the line is on the disk (`fsync`), and can be called in parallel. After the first failed write, or when the 64 MiB of a run are used up, it rejects everything until the broker is restarted.
+- `audit` writes a new file for every run and never touches those of earlier runs. Nothing is deleted automatically.
+- `cmd` opens the log with `audit.Open` before `server.Listen` and ends on an error. It passes **every** directory that is mounted into the sandbox. `audit` cannot find them out itself; a forgotten one is not noticed.
+- `cmd` stops the broker when `Broken` is closed and shows `Err`. It closes the log only after `Serve` has returned.
+- Text of the agent goes through `plaintext.Visible` before it reaches the terminal or the log. There is only this one list of permitted characters.
 - `cmd` passes the same account to `issuer.Open` and `server.Listen`. With different ones no approval can be redeemed.
 - `cmd` gives the token from `server.Listen` only to the sandbox.
 - `cmd` passes the value of `--confirm` to `approval.ParseConfirmation` unchanged and ends on an error. The same applies if `approval.OpenTerminal` fails.
@@ -39,3 +44,15 @@ A request flows one way: raw request -> `policy` (validated policy) -> `approval
 - The policy is regenerated, never passed through. Display, hash and STS call use the same bytes.
 - `encoding/json` accepts duplicate keys and matches field names case-insensitively. Reject both explicitly.
 - AWS sits behind its own package boundary so another provider can be added later. Do not generalize the interface before a second provider exists.
+
+## Which directories are mounted
+`sbx inspect <sandbox>` lists the workspace and all further mounts. Every path on the host counts, also read-only ones: the sandbox could read the log there. Check it again after a sandbox was created anew with other paths.
+
+## Reading the audit log
+The files lie in `~/.local/state/nottonight/audit` on Linux, or below `$XDG_STATE_HOME` if it is set. On macOS they lie in `~/Library/Application Support/nottonight/audit`, on Windows in `%LocalAppData%\nottonight\audit`.
+
+- Read file by file, for example `jq . <file>`. If files are joined, a half line runs into the first line of the next file.
+- A half last line means that the broker was stopped while writing. Nothing was handed out for it. If it is an `issued` record, the credentials exist until they expire, but nobody received them.
+- `issuing` without a later `issued`, `refused` or `failed` record of the same `exchange_id` means that the outcome is unknown.
+- `log-full` as the last record means that the limit of the run was reached. Look at the `rejected` records before it: normal use does not get there.
+- On Windows the permissions are not checked. Keep the default location, which lies in your profile.
