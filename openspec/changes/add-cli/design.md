@@ -204,6 +204,8 @@ On 2026-12-31 on WSL2 with a `claude` sandbox (sbx 0.57.0), with standard output
 
 Not looked at in this trial: the exit code of `serve` after Ctrl+C and the content of the audit log. Tests cover both, the exit code since the verification of this change.
 
+In a second trial Claude Code itself worked in the sandbox, set up as in `README.md`, with `BASH_DEFAULT_TIMEOUT_MS=240000`: the baseline call was denied, it requested only `kms:GenerateRandom`, and the command ran after a yes that came after more than 100 seconds. It first forgot `-- <command>`, because the help did not name it; now it does. The `sbx` rule for a single sandbox was accepted, but a global rule already allowed the port, so it was not shown that the single rule is enough. The exit code of `serve` was again not looked at.
+
 The silenced streams were tried with the real AWS SDK and a `credential_process` that asks for something: without them its text appeared and it read the input, with them neither happened.
 
 ## Risks / Trade-offs
