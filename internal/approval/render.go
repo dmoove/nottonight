@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dmoove/nottonight/internal/plaintext"
 	"github.com/dmoove/nottonight/internal/policy"
 )
 
@@ -67,14 +68,14 @@ func render(requestID string, request Request, question string) (string, error) 
 
 // writeField writes a line of the header, for example "Account:      1111...".
 func writeField(out *strings.Builder, name, value string) {
-	writeWrapped(out, fmt.Sprintf("%-14s", name+":"), fieldContinuation, visible(value))
+	writeWrapped(out, fmt.Sprintf("%-14s", name+":"), fieldContinuation, plaintext.Visible(value))
 }
 
 // writeStatement writes a text of the agent under its label. Every line has the
 // prefix, so no text can pass as a line of the broker (T5).
 func writeStatement(out *strings.Builder, label, text string) {
 	out.WriteString(label + ":\n")
-	writeWrapped(out, statementPrefix, statementPrefix, visible(text))
+	writeWrapped(out, statementPrefix, statementPrefix, plaintext.Visible(text))
 }
 
 // writePermissions writes one statement of the policy. Resources, condition
@@ -87,7 +88,7 @@ func writePermissions(out *strings.Builder, statement policy.Statement) {
 		if isRead(action) {
 			mark = "  read   "
 		}
-		writeWrapped(out, mark, detailContinuation, visible(action))
+		writeWrapped(out, mark, detailContinuation, plaintext.Visible(action))
 	}
 	for _, resource := range statement.Resources {
 		text := strconv.QuoteToASCII(resource)

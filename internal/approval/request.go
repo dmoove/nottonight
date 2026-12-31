@@ -6,6 +6,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/dmoove/nottonight/internal/plaintext"
 	"github.com/dmoove/nottonight/internal/policy"
 )
 
@@ -81,7 +82,7 @@ func checkStatement(name, text string, limit int) error {
 	if !saysSomething(text) {
 		return fmt.Errorf("the %s is missing", name)
 	}
-	if length := utf8.RuneCountInString(visible(text)); length > limit {
+	if length := utf8.RuneCountInString(plaintext.Visible(text)); length > limit {
 		return fmt.Errorf("the %s has %d characters as shown, limit is %d", name, length, limit)
 	}
 	return nil
