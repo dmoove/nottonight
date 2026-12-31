@@ -53,7 +53,7 @@ The broker does not start from your admin session but from a dedicated agent rol
 - **FR-03** `nottonight elevate --policy req.json --goal "…" --reason "…" -- <command>`: the agent requests specific actions and resources. **What it wants to achieve**, **why** and **which command it wants to run** are mandatory. If anything is missing, the request is rejected.
 - **FR-04** Elevated credentials are derived from **your** session (not from the baseline) and contain only the requested permissions.
 - **FR-05** Validation before display. Rejected: wildcards in actions, `NotAction`, `NotResource`, `Deny`, unknown fields, unsupported conditions (allowed: `StringEquals`, `ArnEquals`, `ForAllValues:StringEquals`), more than 2,048 characters, blocked actions (`iam:*`, `sts:*`, `organizations:*`, `cloudtrail:*`, deletion of data and backups, indirect paths per FR-12).
-- **FR-06** Approval in the broker's terminal, outside the sandbox. Shown in readable form: customer, environment, account, actions, resources, duration, conditions. Goal, reason and planned command appear separately below, marked as unverified statements by the agent. Write permissions are highlighted.
+- **FR-06** Approval in the broker's terminal, outside the sandbox. Shown in readable form: customer, environment, account, actions, resources, duration, conditions. Goal, reason and planned command appear separately below, marked as unverified statements by the agent. Write permissions are highlighted. The human confirms with a random four-digit code. A plain `y` is opt-in, set only when the broker starts on the host, never by a request. An unknown setting aborts the start; any other answer denies.
 - **FR-07** No answer, error or timeout means denial. A denial reports "Not tonight."
 - **FR-08** Each approval is valid for exactly one credential issuance. Default lifetime 60 seconds. The agent may request longer (15 minutes at most); the lifetime is shown in the approval. It can never exceed the remaining lifetime of the source session. If the session expires too soon, the broker denies the request; it never shortens an approved lifetime (FR-11). Credentials from `aws login` last 15 minutes in total, so the full 15 minutes are practically out of reach there.
 - **FR-09** Audit log as JSON Lines: request, decision, policy, access key ID, expiry. No secrets. `ScopedSessionDescription` is set.
@@ -69,7 +69,7 @@ The broker does not start from your admin session but from a dedicated agent rol
 - Running on EKS
 
 ## Non-functional requirements
-- **Security:** fail closed; the broker listens on `127.0.0.1` only; the policy shown is exactly the one sent to STS; control characters are stripped from agent-provided text.
+- **Security:** fail closed; the broker listens on `127.0.0.1` only; the policy shown is exactly the one sent to STS; control characters in agent-provided text are replaced by a visible notation such as `<U+001B>` and never reach the terminal.
 - **Portability:** one binary for Linux, macOS, Windows (x86, ARM). v0.1 is only tested on WSL2 Ubuntu.
 - **Maintainability:** standard library and AWS SDK; new dependencies only after review.
 - **Effort:** about one day per week, weekly preview updates.

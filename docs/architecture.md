@@ -18,6 +18,11 @@ A request flows one way: raw request -> `policy` (validated policy) -> `approval
 - Only `issuer` sees the source session.
 - `policy` is pure logic: no AWS, no network.
 - `issuer` accepts an approval, never a raw request, and rejects a zero-value approval.
+- `issuer` redeems an approval with the sandbox ID derived from the token and the account it has just read from AWS, never with values from the request. It issues only what the grant contains, and does not shorten the lifetime.
+- `cmd` creates exactly one `approval.Approver` per run. It remembers which codes were used.
+- `Denied.Cause` goes to the audit log, never to the agent.
+- `cmd` passes the value of `--confirm` to `approval.ParseConfirmation` unchanged and ends on an error. The same applies if `approval.OpenTerminal` fails.
+- While the broker runs, only `approval` writes to the terminal. It must be at least 72 columns wide, otherwise wrapped lines lose their prefix.
 - The policy is regenerated, never passed through. Display, hash and STS call use the same bytes.
 - `encoding/json` accepts duplicate keys and matches field names case-insensitively. Reject both explicitly.
 - AWS sits behind its own package boundary so another provider can be added later. Do not generalize the interface before a second provider exists.
