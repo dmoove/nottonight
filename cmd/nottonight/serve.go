@@ -34,7 +34,7 @@ type host struct {
 	openIssuer   func(ctx context.Context, profile, account string) (*issuer.Issuer, error)
 	openAudit    func(config audit.Config) (auditLog, error)
 	listen       func(config server.Config) (broker, string, error)
-	silence      func() error
+	silence      func() (release func(), err error)
 }
 
 // realHost returns the parts that a real run uses.
@@ -50,16 +50,19 @@ func realHost() host {
 	}
 }
 
-// runServe runs the broker (FR-01). Errors go to the original standard error: before
+// runServe runs the broker with its real parts (FR-01).
+func runServe(arguments []string, std streams) int { return realHost().run(arguments, std) }
+
+// run returns 0 only if the operator stopped the broker. Errors go to the original standard error: before
 // the first request nobody else uses it, and afterwards the approval display is no
 // longer in use.
-func runServe(arguments []string, std streams) int {
+func (h host) run(arguments []string, std streams) int {
 	wanted, err := parseServe(arguments, std.stderr)
 	if err != nil {
 		report(std.stderr, err)
 		return exitUsage
 	}
-	if err := realHost().serveUntilSignal(wanted); err != nil {
+	if err := h.serveUntilSignal(wanted); err != nil {
 		report(std.stderr, err)
 		return exitFailure
 	}
@@ -121,9 +124,11 @@ func (h host) serveWith(ctx context.Context, wanted settings, terminal approval.
 		return err
 	}
 	// Until here, a helper program of the AWS profile may talk to the operator.
-	if err := h.silence(); err != nil {
+	release, err := h.silence()
+	if err != nil {
 		return err
 	}
+	defer release()
 	if err := showSetup(terminal, wanted, records.Path(), token); err != nil {
 		return err
 	}

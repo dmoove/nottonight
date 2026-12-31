@@ -7,15 +7,30 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // silencedProcess does what a library in the broker could do. It runs in a process
 // of its own, because silence changes the whole program.
 func silencedProcess() int {
-	if err := silence(); err != nil {
+	before := inodes()
+	release, err := silence()
+	if err != nil {
 		return 10
+	}
+	defer release()
+	// Go closes a file that nobody refers to any more. A network connection could
+	// then get the number of standard error, and with it the message of a crash.
+	for range 3 {
+		runtime.GC()
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !slices.Equal(before, inodes()) {
+		return 13
 	}
 	log.Print("LEAK by log")
 	slog.Error("LEAK by slog")

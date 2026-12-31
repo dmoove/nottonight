@@ -20,7 +20,7 @@ func TestTokenIsOnlyOnTheTerminal(t *testing.T) {
 	wanted.port = freePort(t)
 	wanted.mounted, wanted.auditDirectory = []string{t.TempDir()}, filepath.Join(t.TempDir(), "logs")
 	ctx, stop := context.WithCancel(t.Context())
-	fake.host.silence = func() error { return nil }
+	fake.host.silence = func() (func(), error) { return func() {}, nil }
 	shown := make(chan struct{})
 	fake.terminal.onWrite = func(text string) {
 		if strings.Contains(text, client.TokenVariable) {

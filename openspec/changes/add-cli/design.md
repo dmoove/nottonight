@@ -45,7 +45,7 @@ Checked on 2026-12-31:
 | `elevate_child.go` | environment, signals and exit code of the child |
 | `internal/client/` | the HTTP side that `creds` and `elevate` share: variables, request, answer, credentials |
 
-`run(ctx, arguments, streams) int` gets arguments and streams passed in, so tests call it directly. `serve` gets its four openers (terminal, issuer, audit log, server) as functions in a struct. Tests replace them, record the order, and need no AWS.
+`run(arguments, streams) int` gets arguments and streams passed in, so tests call it directly. `serve` gets five functions in a struct: the openers for terminal, issuer, audit log and server, and the one that silences the other streams. Tests replace them, record the order, and need no AWS.
 
 `client` is a package of its own, because it is the only part that sees token and credentials on the side of the sandbox. Alternative: everything in `cmd`. Then every file there could reach the secrets.
 
@@ -86,7 +86,7 @@ Run this in the sandbox. The token is shown only once:
 The lines are meant for a shell **inside** the sandbox. A complete `sbx exec --env ...` line would be more convenient, but puts the token into the shell history and the process list of the host.
 
 ### Nobody else on the terminal
-Before the setup lines are shown, `cmd` points `os.Stdin`, `os.Stdout` and `os.Stderr` to `os.DevNull` and the default logger to `io.Discard`. The original standard error is kept for the message after the end of `Serve`. The values are not set back, because a request that is being cancelled could still use them.
+Before the setup lines are shown, `cmd` points `os.Stdin`, `os.Stdout` and `os.Stderr` to `os.DevNull` and the default logger to `io.Discard`. The original standard error is kept for the message after the end of `Serve`. The values are not set back, because a request that is being cancelled could still use them. `cmd` holds the original files until the end of the run: Go closes a file that nobody refers to, and a network connection could then get the number of standard error, and with it the message of a crash.
 
 Changing global variables is unusual, but it is the only place that reaches the helper programs of the SDK: `config` offers no option for their streams. It also covers later libraries without anybody having to think of it.
 
@@ -169,12 +169,12 @@ This is a block list, although this project prefers allow lists. A forgotten var
 
 `AWS_CONFIG_FILE` and `AWS_SHARED_CREDENTIALS_FILE` stay, because they also hold settings such as the region, and keys in the environment win over them. `NOTTONIGHT_*` stays too: the command can read it in the sandbox anyway, and a script may call `elevate` itself.
 
-If the region is only set in the profile that `AWS_PROFILE` names, it is lost. The documentation therefore says to set `AWS_REGION` in the sandbox.
+If the region is only set in the profile that `AWS_PROFILE` names, it is lost. The documentation therefore puts the region into the profile `default`, and names `AWS_REGION` as the alternative.
 
 ### Child process
 Standard streams are passed through. `elevate` itself writes nothing after a yes.
 
-Signals after the start: SIGTERM and SIGHUP are passed on. SIGINT is received and dropped, because Ctrl+C reaches the whole process group and the child would otherwise get it twice. It is received with `signal.Notify` and not switched off with `signal.Ignore`, because a child inherits the latter. Before the start, all three cancel the request. The context is checked once more before the child starts.
+Signals after the start: SIGTERM and SIGHUP are passed on. SIGINT is received and dropped, because Ctrl+C reaches the whole process group and the child would otherwise get it twice. It is received with `signal.Notify` and not switched off with `signal.Ignore`, because a child inherits the latter. Before the start, all three cancel the request. One channel receives them for the whole time, and it is checked once more before the child starts.
 
 Exit code: that of the child, or 128 plus signal. `ExitCode()` returns -1 for a signal, which would become 255. If nothing ran, `elevate` returns 125, as `docker` and `sbx exec` do.
 
@@ -202,7 +202,9 @@ On 2026-12-31 on WSL2 with a `claude` sandbox (sbx 0.57.0), with standard output
 | Ctrl+C during a question | "Not tonight.", 125, port closed |
 | redirected output | both files empty, the questions appeared on the terminal |
 
-Not looked at in this trial: the exit code of `serve` after Ctrl+C and the content of the audit log. Tests cover both.
+Not looked at in this trial: the exit code of `serve` after Ctrl+C and the content of the audit log. Tests cover both, the exit code since the verification of this change.
+
+The silenced streams were tried with the real AWS SDK and a `credential_process` that asks for something: without them its text appeared and it read the input, with them neither happened.
 
 ## Risks / Trade-offs
 

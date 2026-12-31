@@ -41,3 +41,9 @@ Every group starts with its attack tests. They must fail before the code of the 
 - [ ] 6.2 Describe the use in `README.md`: start on the host, the binary outside of mounted directories, the rule for `localhost:<port>` in `sbx`, setup lines, `credential_process` and `AWS_REGION` in the sandbox, time limit of the agent for `elevate`; verify by following it step by step
 - [x] 6.3 Run `gofmt -l .`, `go vet ./...`, `golangci-lint run ./...` and `go test -race ./...`, and build for linux, darwin and windows on amd64 and arm64; verify that all report no issues without a new exclusion, and that `go.mod` is unchanged
 - [x] 6.4 Try it by hand with a real sandbox and a test account, together with the operator: `creds` through the AWS CLI, `elevate` with yes, no and no answer, Ctrl+C during a question, redirected output of `serve`; verify that the behavior matches the specs, and record the result in `design.md`
+
+## 7. Findings of the verification
+
+- [x] 7.1 Test the exit code of `serve` after a signal and after a failure; verify that the tests fail with a wrong code
+- [x] 7.2 Keep the original streams open while the others are silenced; verify that the test fails without it
+- [x] 7.3 Correct `design.md`: signature of `run`, number of functions, signal channel, region; verify against the code

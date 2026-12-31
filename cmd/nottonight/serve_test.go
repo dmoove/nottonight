@@ -90,7 +90,7 @@ func newScene() *scene {
 				return s.serve(ctx)
 			}), brokerToken, s.step("listen")
 		},
-		silence: func() error { return s.step("silence") },
+		silence: func() (func(), error) { return func() { s.did("release") }, s.step("silence") },
 	}
 	return s
 }
@@ -119,7 +119,7 @@ func TestStartInOrder(t *testing.T) {
 	if err := s.host.serve(endedContext(), testSettings()); err != nil {
 		t.Fatal(err)
 	}
-	expected := []string{"terminal", "issuer", "audit", "listen", "silence", "serve", "close audit"}
+	expected := []string{"terminal", "issuer", "audit", "listen", "silence", "serve", "release", "close audit"}
 	if !slices.Equal(s.steps, expected) {
 		t.Errorf("steps %q", s.steps)
 	}
@@ -218,6 +218,23 @@ func TestBrokenAuditLogStopsTheBroker(t *testing.T) {
 		}
 		if s.steps[len(s.steps)-1] != "close audit" {
 			t.Errorf("steps %q", s.steps)
+		}
+	}
+}
+
+func TestExitCodeOfServe(t *testing.T) {
+	for reason, expected := range map[string]int{"": 0, "accept failed": 1} {
+		s := newScene()
+		s.serve = func(context.Context) error {
+			if reason == "" {
+				return nil
+			}
+			return errors.New(reason)
+		}
+		var stdout, stderr strings.Builder
+		code := s.host.run(slices.Concat(mandatoryFlags()...), streams{nil, &stdout, &stderr})
+		if code != expected || !strings.Contains(stderr.String(), reason) || stdout.Len() != 0 {
+			t.Errorf("%q: exit code %d, output %q, errors %q", reason, code, stdout.String(), stderr.String())
 		}
 	}
 }

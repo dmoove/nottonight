@@ -5,6 +5,7 @@ import (
 	"io"
 	"log"
 	"os"
+	"runtime"
 )
 
 // silence keeps everybody but package approval away from the terminal for the rest
@@ -17,13 +18,19 @@ import (
 // It changes global variables, because the SDK offers no option for these streams.
 // It does not change them back: a request that is being cancelled could still use
 // them. It does not stop a program that opens the terminal itself.
-func silence() error {
+//
+// The original streams stay open until the caller calls release at the end of the
+// run. Go closes a file that nobody refers to any more. A network connection could
+// then get the number of standard error, and the Go runtime would send it the message
+// of a crash.
+func silence() (release func(), err error) {
 	nothing, err := os.OpenFile(os.DevNull, os.O_RDWR, 0)
 	if err != nil {
-		return fmt.Errorf("silence the other outputs: %w", err)
+		return nil, fmt.Errorf("silence the other outputs: %w", err)
 	}
+	originals := []*os.File{os.Stdin, os.Stdout, os.Stderr}
 	os.Stdin, os.Stdout, os.Stderr = nothing, nothing, nothing
 	// net/http writes here if it is given no logger. slog ends here as well.
 	log.SetOutput(io.Discard)
-	return nil
+	return func() { runtime.KeepAlive(originals) }, nil
 }
